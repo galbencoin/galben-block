@@ -8,12 +8,12 @@ require (
 )
 
 require (
-	galben.org/node/internal/crypto v0.0.0-20261225201411-bef819e9aa3e
-	galben.org/node/internal/identity v0.0.0-20261225201702-8ef5d8887f8c
-	galben.org/node/internal/monetary v0.0.0-20261225201429-404b2073dcfe
-	galben.org/node/internal/poas/asr v0.0.0-20261225202202-a756343cb318
-	galben.org/node/internal/poas/pos v0.0.0-20261225201459-c113c4037314
-	galben.org/node/internal/poas/pow v0.0.0-20261225201502-22d4be300c75
-	galben.org/node/internal/protocol v0.0.0-20261225202206-94c5d2d5be39
-	galben.org/node/internal/transaction v0.0.0-20261225202221-3210d574668d
+	galben.org/node/internal/crypto v0.0.0-20261225221746-7ec201881ac6
+	galben.org/node/internal/identity v0.0.0-20261225222027-f69655024730
+	galben.org/node/internal/monetary v0.0.0-20261225221746-9c14a0357753
+	galben.org/node/internal/poas/asr v0.0.0-20261225221746-2249f3c34341
+	galben.org/node/internal/poas/pos v0.0.0-20261225222059-fe41814ba6f7
+	galben.org/node/internal/poas/pow v0.0.0-20261225222104-b4a3a846172f
+	galben.org/node/internal/protocol v0.0.0-20261225221746-1976f23224a2
+	galben.org/node/internal/transaction v0.0.0-20261225221746-5dd783c05885
 )
