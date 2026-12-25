@@ -8,9 +8,8 @@ import (
 )
 
 const (
-	// Header version and minimum activation interval in seconds.
-	Version              = 0x01
-	MinimumBlockInterval = 300
+	// Header version.
+	Version = 0x01
 
 	// Limits for the complete serialized block.
 	MaxTransactionsPerBlock = 20_000
@@ -34,9 +33,9 @@ const (
 	NonceSize            = 16
 
 	// Header includes the version byte, parent hash and both timestamps.
-	HeaderSize = 1 + HeightSize + HashSize + 2 * TimestampSize + identity.PublicKeySize + asr.HeaderSize + MerkleRootSize + TransactionCountSize + TargetSize + NonceSize
+	HeaderSize = 1 + HeightSize + HashSize + 2*TimestampSize + identity.PublicKeySize + asr.HeaderSize + MerkleRootSize + TransactionCountSize + TargetSize + NonceSize
 
 	// Serialized sizes in bytes before optional transactions and stake deposits.
 	FixedSize            = HashSize + HeaderSize + identity.SignatureSize
-	MinOrdinaryBlockSize = FixedSize + RewardPaymentCount * transaction.RewardPaymentSize
+	MinOrdinaryBlockSize = FixedSize + RewardPaymentCount*transaction.RewardPaymentSize
 )
