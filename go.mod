@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/cloudflare/circl v1.6.5 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )
 
 require (
