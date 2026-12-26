@@ -8,7 +8,6 @@ import (
 	"galben.org/node/internal/crypto"
 	"galben.org/node/internal/identity"
 	"galben.org/node/internal/monetary"
-	"galben.org/node/internal/poas/pos"
 	"galben.org/node/internal/protocol"
 	"galben.org/node/internal/transaction"
 )
@@ -53,24 +52,33 @@ func (b *Block) CheckHash() error {
 }
 
 func (h *Header) validCount() bool {
+	return h.ValidCount(DefaultRules())
+}
+
+func (h *Header) ValidCount(r Rules) bool {
 	if h.Height == 0 {
 		return h.TransactionCount == monetary.GenesisTransactionCount
 	}
 	minimum := uint32(RewardPaymentCount)
-	if h.Height >= pos.StakeActivationHeight {
+	if h.Height >= r.StakeActivationHeight {
 		minimum++
 	}
-	return h.TransactionCount >= minimum && h.TransactionCount <= MaxTransactionsPerBlock
+	return h.TransactionCount >= minimum && h.TransactionCount <= MaxTransactionsPerBlock && h.TransactionCount <= uint32(r.MaxTransactionsPerBlock)
 }
 
 func (b *Block) CheckBody() error {
+	return b.CheckBodyWithRules(DefaultRules())
+}
+
+func (b *Block) CheckBodyWithRules(r Rules) error {
 	h := &b.Header
-	if !h.validCount() || len(b.Body) != int(h.TransactionCount) {
+	if !h.ValidCount(r) || len(b.Body) != int(h.TransactionCount) {
 		return ErrFormat
 	}
 	var owner identity.Address
 	deposits := 0
 	salts := make(map[[transaction.GenesisSaltSize]byte]bool)
+	size := FixedSize
 	for i, tx := range b.Body {
 		if err := transaction.ValidateInBlock(tx, h.Timestamp, h.Height); err != nil {
 			return fmt.Errorf("transaction %d: %w", i, err)
@@ -82,6 +90,10 @@ func (b *Block) CheckBody() error {
 			}
 			salts[t.GenesisSalt] = true
 			continue
+		}
+		size += TransactionSize(tx, r)
+		if size > r.MaxBlockSize {
+			return ErrFormat
 		}
 		switch i {
 		case 0:
@@ -106,14 +118,18 @@ func (b *Block) CheckBody() error {
 			}
 		}
 	}
-	if h.Height >= pos.StakeActivationHeight && deposits == 0 {
+	if h.Height >= r.StakeActivationHeight && deposits == 0 {
 		return ErrFormat
 	}
 	return nil
 }
 
 func (b *Block) MarshalBinary() ([]byte, error) {
-	if err := b.CheckBody(); err != nil {
+	return b.MarshalWithRules(DefaultRules())
+}
+
+func (b *Block) MarshalWithRules(r Rules) ([]byte, error) {
+	if err := b.CheckBodyWithRules(r); err != nil {
 		return nil, err
 	}
 	header, err := b.Header.MarshalBinary()
@@ -137,6 +153,10 @@ func (b *Block) MarshalBinary() ([]byte, error) {
 // UnmarshalBinary reads a complete frame. Commitment and signature checks
 // require network context and are performed separately by Verify.
 func (b *Block) UnmarshalBinary(data []byte) error {
+	return b.UnmarshalWithRules(data, DefaultRules())
+}
+
+func (b *Block) UnmarshalWithRules(data []byte, r Rules) error {
 	if len(data) < FixedSize || len(data) > MaxBlockSize {
 		return ErrFormat
 	}
@@ -145,7 +165,7 @@ func (b *Block) UnmarshalBinary(data []byte) error {
 	if err := candidate.Header.UnmarshalBinary(data[HashSize : HashSize+HeaderSize]); err != nil {
 		return err
 	}
-	if !candidate.Header.validCount() {
+	if !candidate.Header.ValidCount(r) || candidate.Header.Height != 0 && len(data) > r.MaxBlockSize {
 		return ErrFormat
 	}
 	end := len(data) - identity.SignatureSize
@@ -163,7 +183,7 @@ func (b *Block) UnmarshalBinary(data []byte) error {
 	if len(body) != 0 {
 		return protocol.ErrTrailingData
 	}
-	if err := candidate.CheckBody(); err != nil {
+	if err := candidate.CheckBodyWithRules(r); err != nil {
 		return err
 	}
 	*b = candidate

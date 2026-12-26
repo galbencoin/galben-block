@@ -48,10 +48,14 @@ type Signer interface {
 
 // Sign refuses to change a mined header. Prepare the root and count before mining.
 func (b *Block) Sign(id ChainID, key Signer) error {
+	return b.SignWithRules(id, key, DefaultRules())
+}
+
+func (b *Block) SignWithRules(id ChainID, key Signer, r Rules) error {
 	if sk, ok := key.(*identity.PrivateKey); key == nil || ok && !sk.Valid() {
 		return identity.ErrSignature
 	}
-	if err := b.checkRoot(id); err != nil {
+	if err := b.checkRoot(id, r); err != nil {
 		return err
 	}
 	hash, err := b.Header.Hash()
@@ -69,8 +73,8 @@ func (b *Block) Sign(id ChainID, key Signer) error {
 	return nil
 }
 
-func (b *Block) checkRoot(id ChainID) error {
-	if err := b.CheckBody(); err != nil {
+func (b *Block) checkRoot(id ChainID, r Rules) error {
+	if err := b.CheckBodyWithRules(r); err != nil {
 		return err
 	}
 	ctx := b.Header.Context(id)
@@ -86,11 +90,15 @@ func (b *Block) checkRoot(id ChainID) error {
 
 // Verify checks the producer and body commitments, independently of chain state and PoAS.
 func (b *Block) Verify(id ChainID) error {
+	return b.VerifyWithRules(id, DefaultRules())
+}
+
+func (b *Block) VerifyWithRules(id ChainID, r Rules) error {
 	if err := b.CheckHash(); err != nil {
 		return err
 	}
 	if err := identity.Verify(b.Header.PublicKey, append(id[:], b.Hash[:]...), identity.BlockContext, b.Signature); err != nil {
 		return err
 	}
-	return b.checkRoot(id)
+	return b.checkRoot(id, r)
 }
