@@ -115,8 +115,8 @@ func TestBlockCommitments(t *testing.T) {
 func TestGenesisFormat(t *testing.T) {
 	key := require(identity.GenerateKey())
 	id := ChainID{3}
-	b := Block{Header: Header{Version: 1, PublicKey: key.PublicKey(), TransactionCount: 10}}
-	for i := 0; i < 10; i++ {
+	b := Block{Header: Header{Version: 1, PublicKey: key.PublicKey(), TransactionCount: monetary.GenesisTransactionCount}}
+	for i := 0; i < monetary.GenesisTransactionCount; i++ {
 		b.Body = append(b.Body, require(transaction.NewGenesisIssuance()))
 	}
 	ctx := b.Header.Context(id)
@@ -124,7 +124,7 @@ func TestGenesisFormat(t *testing.T) {
 	if err := b.Sign(id, key); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(require(b.MarshalBinary())); n != 7972 {
+	if n := len(require(b.MarshalBinary())); n != FixedSize+monetary.GenesisTransactionCount*transaction.GenesisIssuanceSize {
 		t.Fatal(n)
 	}
 	if err := b.Verify(id); err != nil {
