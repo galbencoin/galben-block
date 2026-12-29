@@ -28,17 +28,23 @@ func (b *Block) CheckPreliminaryPoW(params pow.Parameters) error {
 // VerifyProofs checks ordinary PoW with actual fees before hashing the ASR window.
 // Deposit balances and other state-dependent checks belong to chain validation.
 func (b *Block) VerifyProofs(id ChainID, params pow.Parameters, branch []asr.Ancestor) error {
+	return b.VerifyProofsWithRules(id, params, branch, DefaultRules())
+}
+
+// VerifyProofsWithRules checks ordinary proofs using the network's validated rules.
+func (b *Block) VerifyProofsWithRules(id ChainID, params pow.Parameters, branch []asr.Ancestor, r Rules) error {
 	if err := b.CheckPreliminaryPoW(params); err != nil {
 		return err
 	}
 	h := &b.Header
-	if err := asr.CheckWindow(h.Height, h.PreviousBlockHash, branch); err != nil {
+	window := asr.WindowSize(r.ASRWindow)
+	if err := window.CheckWindow(h.Height, h.PreviousBlockHash, branch); err != nil {
 		return err
 	}
 	if h.FirstBlockHash != branch[0].Hash {
 		return asr.ErrWindow
 	}
-	if err := b.CheckBody(); err != nil {
+	if err := b.CheckBodyWithRules(r); err != nil {
 		return err
 	}
 	fees, err := transaction.TotalFees(b.Body)
@@ -49,5 +55,5 @@ func (b *Block) VerifyProofs(id ChainID, params pow.Parameters, branch []asr.Anc
 		return err
 	}
 	proof := asr.Proof{FirstBlockHash: h.FirstBlockHash, ActivityProof: h.ActivityProof}
-	return proof.Verify(id, h.PublicKey, h.Height, h.PreviousBlockHash, branch)
+	return proof.VerifyWindow(window, id, h.PublicKey, h.Height, h.PreviousBlockHash, branch)
 }

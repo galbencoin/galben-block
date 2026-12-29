@@ -1,8 +1,10 @@
 package block
 
 import (
+	"math"
 	"testing"
 
+	"galben.org/node/internal/protocol"
 	"galben.org/node/internal/transaction"
 )
 
@@ -16,7 +18,7 @@ func TestOrdinaryBlockRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := Header{Height: 11, TransactionCount: 2}
-	if !h.ValidCount(r) || h.validCount() {
+	if !h.ValidCount(r) || h.ValidCount(DefaultRules()) {
 		t.Fatal("delayed stake requirement ignored")
 	}
 	h.Height++
@@ -42,5 +44,59 @@ func TestOrdinaryBlockRules(t *testing.T) {
 	r.MaxBlockSize--
 	if ValidateRules(r) == nil {
 		t.Fatal("limit leaves no room for mandatory stake")
+	}
+}
+
+func TestRuleLimits(t *testing.T) {
+	defaults := DefaultRules()
+	if RulesFor(protocol.NetworkConfig{}) != defaults {
+		t.Fatal("missing defaults")
+	}
+	low := Rules{
+		MinimumBlockInterval: 1, ASRWindow: 1,
+		StakeActivationHeight: 2, StakeLockBlocks: 1,
+		MaxBlockSize:                MinOrdinaryBlockSize + transaction.StakeDepositSize,
+		MaxTransactionsPerBlock:     RewardPaymentCount + 1,
+		MaxRecipientsPerTransaction: transaction.MinBatchRecipients,
+	}
+	if RulesFor(protocol.NetworkConfig{Rules: low}) != low {
+		t.Fatal("network rules lost")
+	}
+	high := defaults
+	high.MinimumBlockInterval = math.MaxUint64 / 2
+	high.StakeLockBlocks = math.MaxUint64 - high.StakeActivationHeight
+	for _, r := range []Rules{low, high, defaults} {
+		if err := ValidateRules(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, change := range []func(*Rules){
+		func(r *Rules) { r.MinimumBlockInterval = 0 },
+		func(r *Rules) { r.MinimumBlockInterval++ },
+		func(r *Rules) { r.ASRWindow = 0 },
+		func(r *Rules) { r.ASRWindow++ },
+		func(r *Rules) { r.StakeActivationHeight = 1 },
+		func(r *Rules) { r.StakeLockBlocks = 0 },
+		func(r *Rules) { r.StakeLockBlocks++ },
+		func(r *Rules) { r.MaxBlockSize = low.MaxBlockSize - 1 },
+		func(r *Rules) { r.MaxBlockSize++ },
+		func(r *Rules) { r.MaxTransactionsPerBlock = low.MaxTransactionsPerBlock - 1 },
+		func(r *Rules) { r.MaxTransactionsPerBlock++ },
+		func(r *Rules) { r.MaxRecipientsPerTransaction = low.MaxRecipientsPerTransaction - 1 },
+		func(r *Rules) { r.MaxRecipientsPerTransaction++ },
+	} {
+		r := high
+		change(&r)
+		if ValidateRules(r) == nil {
+			t.Fatalf("invalid rules accepted: %+v", r)
+		}
+	}
+	h := Header{Height: 1, TransactionCount: RewardPaymentCount}
+	low.MaxTransactionsPerBlock = -1
+	if h.ValidCount(low) {
+		t.Fatal("negative transaction limit")
+	}
+	if TransactionSize((*transaction.BatchTransfer)(nil), defaults) <= defaults.MaxBlockSize {
+		t.Fatal("nil batch fits")
 	}
 }

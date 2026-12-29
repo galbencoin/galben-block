@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	ErrFormat = errors.New("invalid block format")
-	ErrHash   = errors.New("block hash mismatch")
+	ErrFormat     = errors.New("invalid block format")
+	ErrMerkleRoot = errors.New("Merkle root mismatch")
+	ErrHash       = errors.New("block hash mismatch")
 )
 
 func (h *Header) MarshalBinary() ([]byte, error) {
@@ -25,7 +26,7 @@ func (h *Header) MarshalBinary() ([]byte, error) {
 }
 
 func (h *Header) UnmarshalBinary(data []byte) error {
-	if len(data) != HeaderSize || data[0] != Version {
+	if h == nil || len(data) != HeaderSize || data[0] != Version {
 		return ErrFormat
 	}
 	_, err := binary.Decode(data, binary.BigEndian, h)
@@ -51,10 +52,6 @@ func (b *Block) CheckHash() error {
 	return nil
 }
 
-func (h *Header) validCount() bool {
-	return h.ValidCount(DefaultRules())
-}
-
 func (h *Header) ValidCount(r Rules) bool {
 	if h.Height == 0 {
 		return h.TransactionCount == monetary.GenesisTransactionCount
@@ -63,7 +60,7 @@ func (h *Header) ValidCount(r Rules) bool {
 	if h.Height >= r.StakeActivationHeight {
 		minimum++
 	}
-	return h.TransactionCount >= minimum && h.TransactionCount <= MaxTransactionsPerBlock && h.TransactionCount <= uint32(r.MaxTransactionsPerBlock)
+	return h.TransactionCount >= minimum && h.TransactionCount <= MaxTransactionsPerBlock && int(h.TransactionCount) <= r.MaxTransactionsPerBlock
 }
 
 func (b *Block) CheckBody() error {
@@ -71,9 +68,15 @@ func (b *Block) CheckBody() error {
 }
 
 func (b *Block) CheckBodyWithRules(r Rules) error {
+	_, err := b.checkedSize(r)
+	return err
+}
+
+// checkedSize validates the body and returns the complete encoded block size.
+func (b *Block) checkedSize(r Rules) (int, error) {
 	h := &b.Header
 	if !h.ValidCount(r) || len(b.Body) != int(h.TransactionCount) {
-		return ErrFormat
+		return 0, fmt.Errorf("%w: invalid transaction count", ErrFormat)
 	}
 	var owner identity.Address
 	deposits := 0
@@ -81,47 +84,51 @@ func (b *Block) CheckBodyWithRules(r Rules) error {
 	size := FixedSize
 	for i, tx := range b.Body {
 		if err := transaction.ValidateInBlock(tx, h.Timestamp, h.Height); err != nil {
-			return fmt.Errorf("transaction %d: %w", i, err)
+			return 0, fmt.Errorf("transaction %d: %w", i, err)
 		}
 		if h.Height == 0 {
 			t, ok := tx.(*transaction.GenesisIssuance)
-			if !ok || salts[t.GenesisSalt] {
-				return ErrFormat
+			if !ok {
+				return 0, fmt.Errorf("%w: expected genesis issuance at %d", ErrFormat, i)
+			}
+			if salts[t.GenesisSalt] {
+				return 0, fmt.Errorf("%w: duplicate genesis salt", ErrFormat)
 			}
 			salts[t.GenesisSalt] = true
+			size += transaction.GenesisIssuanceSize
 			continue
 		}
 		size += TransactionSize(tx, r)
-		if size > r.MaxBlockSize {
-			return ErrFormat
+		if size > r.MaxBlockSize || size > MaxBlockSize {
+			return 0, fmt.Errorf("%w: block size or recipient limit exceeded", ErrFormat)
 		}
 		switch i {
 		case 0:
 			if tx.TypeCode() != transaction.TypeBlockSubsidy {
-				return ErrFormat
+				return 0, fmt.Errorf("%w: expected subsidy first", ErrFormat)
 			}
 		case 1:
 			if tx.TypeCode() != transaction.TypeFeePayment {
-				return ErrFormat
+				return 0, fmt.Errorf("%w: expected fee payment second", ErrFormat)
 			}
 		default:
 			switch t := tx.(type) {
 			case *transaction.StakeDeposit:
 				a := identity.DeriveAddress(t.SenderPublicKey)
 				if deposits > 0 && a != owner {
-					return ErrFormat
+					return 0, fmt.Errorf("%w: multiple stake owners", ErrFormat)
 				}
 				owner = a
 				deposits++
 			case *transaction.FeePayment, *transaction.BlockSubsidy, *transaction.GenesisIssuance:
-				return ErrFormat
+				return 0, fmt.Errorf("%w: misplaced mandatory payment or genesis issuance", ErrFormat)
 			}
 		}
 	}
 	if h.Height >= r.StakeActivationHeight && deposits == 0 {
-		return ErrFormat
+		return 0, fmt.Errorf("%w: missing stake deposit", ErrFormat)
 	}
-	return nil
+	return size, nil
 }
 
 func (b *Block) MarshalBinary() ([]byte, error) {
@@ -129,14 +136,17 @@ func (b *Block) MarshalBinary() ([]byte, error) {
 }
 
 func (b *Block) MarshalWithRules(r Rules) ([]byte, error) {
-	if err := b.CheckBodyWithRules(r); err != nil {
+	size, err := b.checkedSize(r)
+	if err != nil {
 		return nil, err
 	}
 	header, err := b.Header.MarshalBinary()
 	if err != nil {
 		return nil, err
 	}
-	out := append(b.Hash[:], header...)
+	out := make([]byte, 0, size)
+	out = append(out, b.Hash[:]...)
+	out = append(out, header...)
 	for _, tx := range b.Body {
 		raw, err := transaction.Marshal(tx)
 		if err != nil {
@@ -148,6 +158,21 @@ func (b *Block) MarshalWithRules(r Rules) ([]byte, error) {
 		out = append(out, raw...)
 	}
 	return append(out, b.Signature[:]...), nil
+}
+
+// minimumSize assumes every optional slot holds the smallest ordinary
+// transaction, a genesis withdrawal. ValidCount must succeed first.
+func (h *Header) minimumSize(r Rules) int {
+	if h.Height == 0 {
+		return FixedSize + monetary.GenesisTransactionCount*transaction.GenesisIssuanceSize
+	}
+	size := MinOrdinaryBlockSize
+	slots := int(h.TransactionCount) - RewardPaymentCount
+	if h.Height >= r.StakeActivationHeight {
+		size += transaction.StakeDepositSize
+		slots--
+	}
+	return size + slots*transaction.GenesisWithdrawalSize
 }
 
 // UnmarshalBinary reads a complete frame. Commitment and signature checks
@@ -166,6 +191,9 @@ func (b *Block) UnmarshalWithRules(data []byte, r Rules) error {
 		return err
 	}
 	if !candidate.Header.ValidCount(r) || candidate.Header.Height != 0 && len(data) > r.MaxBlockSize {
+		return ErrFormat
+	}
+	if len(data) < candidate.Header.minimumSize(r) {
 		return ErrFormat
 	}
 	end := len(data) - identity.SignatureSize

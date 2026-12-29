@@ -1,8 +1,6 @@
 package block
 
 import (
-	"errors"
-
 	"galben.org/node/internal/crypto"
 	"galben.org/node/internal/identity"
 	"galben.org/node/internal/protocol"
@@ -20,12 +18,14 @@ func (body Body) MerkleRoot(ctx *transaction.Context) ([MerkleRootSize]byte, err
 		return [MerkleRootSize]byte{}, ErrFormat
 	}
 	level := make([][MerkleRootSize]byte, len(body))
+	leaf := []byte{MerkleLeafPrefix}
 	for i, tx := range body {
 		data, err := ctx.MerkleData(tx)
 		if err != nil {
 			return [MerkleRootSize]byte{}, err
 		}
-		level[i] = crypto.SHA3Sum512(append([]byte{MerkleLeafPrefix}, data...))
+		leaf = append(leaf[:1], data...)
+		level[i] = crypto.SHA3Sum512(leaf)
 	}
 	var pair [1 + 2*MerkleRootSize]byte
 	pair[0] = MerkleParentPrefix
@@ -62,12 +62,12 @@ func (b *Block) SignWithRules(id ChainID, key Signer, r Rules) error {
 	if err != nil {
 		return err
 	}
+	if key.PublicKey() != b.Header.PublicKey {
+		return identity.ErrSignature
+	}
 	sig, err := key.Sign(append(id[:], hash[:]...), identity.BlockContext)
 	if err != nil {
 		return err
-	}
-	if key.PublicKey() != b.Header.PublicKey {
-		return identity.ErrSignature
 	}
 	b.Hash, b.Signature = hash, sig
 	return nil
@@ -83,7 +83,7 @@ func (b *Block) checkRoot(id ChainID, r Rules) error {
 		return err
 	}
 	if root != b.Header.MerkleRoot {
-		return errors.New("Merkle root mismatch")
+		return ErrMerkleRoot
 	}
 	return nil
 }

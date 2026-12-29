@@ -61,7 +61,7 @@ func TransactionSize(tx transaction.Transaction, r Rules) int {
 	case *transaction.GenesisWithdrawal:
 		return transaction.GenesisWithdrawalSize
 	case *transaction.BatchTransfer:
-		if len(t.Recipients) <= r.MaxRecipientsPerTransaction {
+		if t != nil && len(t.Recipients) <= r.MaxRecipientsPerTransaction {
 			return transaction.BatchTransferBaseSize + len(t.Recipients)*transaction.RecipientSize
 		}
 	}
