@@ -11,7 +11,7 @@ import (
 func TestBlockTiming(t *testing.T) {
 	const interval protocol.BlockInterval = block.MinimumBlockInterval
 	const step = uint64(block.MinimumBlockInterval)
-	const timestamp = 10 * step
+	const timestamp = (protocol.MaxFutureTimestamp/step + 1) * step
 	const activation = timestamp + step
 	for _, tc := range []struct {
 		timestamp, activation, parent, now uint64
