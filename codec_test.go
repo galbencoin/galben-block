@@ -170,7 +170,7 @@ func TestBodyConstraints(t *testing.T) {
 	one := monetary.Amount{15: 1}
 	stake := require(transaction.NewStakeDeposit(identity.PublicKey{1}, one, one))
 	other := require(transaction.NewStakeDeposit(identity.PublicKey{2}, one, one))
-	withdrawal := require(transaction.NewGenesisWithdrawal(0, 20, [transaction.HashSize]byte{1}, transaction.Recipient{RecipientAddress: identity.Address{1}, Amount: one}))
+	withdrawal := require(transaction.NewGenesisWithdrawal(0, 20, [transaction.HashSize]byte{1}, transaction.Recipient{RecipientAddress: identity.Address{1}, Amount: require(monetary.ParseGLB("0.0001"))}))
 	payments := ordinaryBlock(5).Body
 	for _, tc := range []struct {
 		name string

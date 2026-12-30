@@ -35,7 +35,7 @@ func TestProofRules(t *testing.T) {
 	if err := ValidateRules(r); err != nil {
 		t.Fatal(err)
 	}
-	withdrawal := require(transaction.NewGenesisWithdrawal(0, 20, [transaction.HashSize]byte{1}, transaction.Recipient{RecipientAddress: identity.Address{1}, Amount: monetary.Amount{15: 1}}))
+	withdrawal := require(transaction.NewGenesisWithdrawal(0, 20, [transaction.HashSize]byte{1}, transaction.Recipient{RecipientAddress: identity.Address{1}, Amount: require(monetary.ParseGLB("0.0001"))}))
 	for _, height := range []uint64{3, 11} {
 		b := ordinaryBlock(height)
 		branch := []asr.Ancestor{{Height: height - 2, Hash: [HashSize]byte{1}}, {Height: height - 1, Hash: [HashSize]byte{2}, PreviousBlockHash: [HashSize]byte{1}}}
