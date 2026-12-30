@@ -10,8 +10,10 @@ import (
 	"galben.org/node/internal/transaction"
 )
 
+// Rules are the adjustable limits of a network. See protocol.BlockRules.
 type Rules = protocol.BlockRules
 
+// DefaultRules returns the rules compiled into this build profile.
 func DefaultRules() Rules {
 	return Rules{
 		MinimumBlockInterval: MinimumBlockInterval, ASRWindow: asr.N,
@@ -21,6 +23,7 @@ func DefaultRules() Rules {
 	}
 }
 
+// RulesFor returns the rules of a network. An empty set selects the defaults.
 func RulesFor(cfg protocol.NetworkConfig) Rules {
 	if cfg.Rules == (Rules{}) {
 		return DefaultRules()
@@ -28,6 +31,8 @@ func RulesFor(cfg protocol.NetworkConfig) Rules {
 	return cfg.Rules
 }
 
+// ValidateRules checks each value against its absolute limits. A test network
+// can reduce the compiled sizes and counts but cannot exceed them.
 func ValidateRules(r Rules) error {
 	switch {
 	case r.MinimumBlockInterval == 0 || r.MinimumBlockInterval > math.MaxUint64/2:

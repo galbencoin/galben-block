@@ -14,6 +14,8 @@ func (b *Block) CheckPreliminaryPoW(params pow.Parameters) error {
 	if err := b.CheckHash(); err != nil {
 		return err
 	}
+	// The fees are not known yet, so accept any target that some valid fee
+	// total could produce at this height.
 	maximum, err := monetary.FromUnits(big.NewInt(MaximumBlockFees))
 	if err != nil {
 		return err
@@ -44,6 +46,7 @@ func (b *Block) VerifyProofsWithRules(id ChainID, params pow.Parameters, branch 
 	if h.FirstBlockHash != branch[0].Hash {
 		return asr.ErrWindow
 	}
+	// From here on the body is available, so the exact target can be checked.
 	if err := b.CheckBodyWithRules(r); err != nil {
 		return err
 	}
@@ -54,6 +57,8 @@ func (b *Block) VerifyProofsWithRules(id ChainID, params pow.Parameters, branch 
 	if err := params.Verify(h.Height, fees, b.Hash, h.PowTarget); err != nil {
 		return err
 	}
+	// Hashing the ancestors is the last step because it is the most expensive
+	// one.
 	proof := asr.Proof{FirstBlockHash: h.FirstBlockHash, ActivityProof: h.ActivityProof}
 	return proof.VerifyWindow(window, id, h.PublicKey, h.Height, h.PreviousBlockHash, branch)
 }

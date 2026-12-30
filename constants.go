@@ -7,6 +7,7 @@ import (
 	"galben.org/node/internal/transaction"
 )
 
+// Block format and size limits. All of them are consensus rules.
 const (
 	// Header version.
 	Version = 0x01

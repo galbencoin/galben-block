@@ -1,3 +1,5 @@
+// Ranges of the configurable rules and their effect on ordinary blocks.
+
 package block
 
 import (

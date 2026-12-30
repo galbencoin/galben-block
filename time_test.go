@@ -1,3 +1,5 @@
+// Activation interval of the compiled profile.
+
 package block_test
 
 import (

@@ -12,12 +12,14 @@ import (
 	"galben.org/node/internal/transaction"
 )
 
+// Errors for blocks whose structure or commitments are wrong.
 var (
 	ErrFormat     = errors.New("invalid block format")
 	ErrMerkleRoot = errors.New("Merkle root mismatch")
 	ErrHash       = errors.New("block hash mismatch")
 )
 
+// MarshalBinary encodes the header in its fixed 2,941-byte layout.
 func (h *Header) MarshalBinary() ([]byte, error) {
 	if h == nil || h.Version != Version {
 		return nil, ErrFormat
@@ -25,6 +27,8 @@ func (h *Header) MarshalBinary() ([]byte, error) {
 	return binary.Append(nil, binary.BigEndian, h)
 }
 
+// UnmarshalBinary decodes a header of the exact size. It does not verify any
+// commitment.
 func (h *Header) UnmarshalBinary(data []byte) error {
 	if h == nil || len(data) != HeaderSize || data[0] != Version {
 		return ErrFormat
@@ -33,6 +37,8 @@ func (h *Header) UnmarshalBinary(data []byte) error {
 	return err
 }
 
+// Hash returns the SHA3-512 digest of the encoded header. It is both the
+// block identifier and the proof-of-work value.
 func (h *Header) Hash() ([HashSize]byte, error) {
 	data, err := h.MarshalBinary()
 	if err != nil {
@@ -41,6 +47,7 @@ func (h *Header) Hash() ([HashSize]byte, error) {
 	return crypto.SHA3Sum512(data), nil
 }
 
+// CheckHash compares the declared hash with the encoded header.
 func (b *Block) CheckHash() error {
 	hash, err := b.Header.Hash()
 	if err != nil {
@@ -52,6 +59,8 @@ func (b *Block) CheckHash() error {
 	return nil
 }
 
+// ValidCount checks the declared transaction count before the body is read.
+// From the stake activation height, at least one deposit is required too.
 func (h *Header) ValidCount(r Rules) bool {
 	if h.Height == 0 {
 		return h.TransactionCount == monetary.GenesisTransactionCount
@@ -63,10 +72,12 @@ func (h *Header) ValidCount(r Rules) bool {
 	return h.TransactionCount >= minimum && h.TransactionCount <= MaxTransactionsPerBlock && int(h.TransactionCount) <= r.MaxTransactionsPerBlock
 }
 
+// CheckBody checks the body with the compiled rules.
 func (b *Block) CheckBody() error {
 	return b.CheckBodyWithRules(DefaultRules())
 }
 
+// CheckBodyWithRules checks the order, types and size of the body.
 func (b *Block) CheckBodyWithRules(r Rules) error {
 	_, err := b.checkedSize(r)
 	return err
@@ -78,6 +89,7 @@ func (b *Block) checkedSize(r Rules) (int, error) {
 	if !h.ValidCount(r) || len(b.Body) != int(h.TransactionCount) {
 		return 0, fmt.Errorf("%w: invalid transaction count", ErrFormat)
 	}
+	// All deposits in a block must come from this address.
 	var owner identity.Address
 	deposits := 0
 	salts := make(map[[transaction.GenesisSaltSize]byte]bool)
@@ -86,6 +98,7 @@ func (b *Block) checkedSize(r Rules) (int, error) {
 		if err := transaction.ValidateInBlock(tx, h.Timestamp, h.Height); err != nil {
 			return 0, fmt.Errorf("transaction %d: %w", i, err)
 		}
+		// A genesis body contains only issuances with distinct salts.
 		if h.Height == 0 {
 			t, ok := tx.(*transaction.GenesisIssuance)
 			if !ok {
@@ -102,6 +115,8 @@ func (b *Block) checkedSize(r Rules) (int, error) {
 		if size > r.MaxBlockSize || size > MaxBlockSize {
 			return 0, fmt.Errorf("%w: block size or recipient limit exceeded", ErrFormat)
 		}
+		// The first two positions are reserved for the subsidy and the fee
+		// payment.
 		switch i {
 		case 0:
 			if tx.TypeCode() != transaction.TypeBlockSubsidy {
@@ -131,10 +146,13 @@ func (b *Block) checkedSize(r Rules) (int, error) {
 	return size, nil
 }
 
+// MarshalBinary encodes a complete block with the compiled rules.
 func (b *Block) MarshalBinary() ([]byte, error) {
 	return b.MarshalWithRules(DefaultRules())
 }
 
+// MarshalWithRules encodes hash, header, transactions and signature in order.
+// It validates the body first but does not check the hash or the signature.
 func (b *Block) MarshalWithRules(r Rules) ([]byte, error) {
 	size, err := b.checkedSize(r)
 	if err != nil {
@@ -181,6 +199,8 @@ func (b *Block) UnmarshalBinary(data []byte) error {
 	return b.UnmarshalWithRules(data, DefaultRules())
 }
 
+// UnmarshalWithRules decodes a complete frame. It works on a separate value,
+// so b does not change if any step fails.
 func (b *Block) UnmarshalWithRules(data []byte, r Rules) error {
 	if len(data) < FixedSize || len(data) > MaxBlockSize {
 		return ErrFormat
@@ -193,6 +213,7 @@ func (b *Block) UnmarshalWithRules(data []byte, r Rules) error {
 	if !candidate.Header.ValidCount(r) || candidate.Header.Height != 0 && len(data) > r.MaxBlockSize {
 		return ErrFormat
 	}
+	// Require enough bytes for the declared count before allocating the body.
 	if len(data) < candidate.Header.minimumSize(r) {
 		return ErrFormat
 	}
@@ -200,6 +221,8 @@ func (b *Block) UnmarshalWithRules(data []byte, r Rules) error {
 	copy(candidate.Signature[:], data[end:])
 	body := data[HashSize+HeaderSize : end]
 	candidate.Body = make(Body, candidate.Header.TransactionCount)
+	// Transactions have no length prefix. Each one gives the offset of the
+	// next.
 	for i := range candidate.Body {
 		tx, n, err := transaction.DecodePrefix(body)
 		if err != nil {

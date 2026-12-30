@@ -51,6 +51,60 @@ A failed block decode leaves the receiver unchanged. The decoder checks that the
 
 `DefaultRules` returns the compiled rules. `RulesFor` selects the rules of a network configuration and `ValidateRules` checks their ranges. Functions ending in `WithRules` accept explicit rules for experimental testnets. The limits in the table above remain absolute maximums for size and transaction count.
 
+## Flow
+
+```text
+producer:  body -> MerkleRoot -> header -> mining sets Nonce -> Sign -> MarshalBinary
+receiver:  UnmarshalBinary -> CheckPreliminaryPoW -> Verify -> VerifyProofs
+```
+
+With compact blocks, the receiver has the header before the body and runs `CheckPreliminaryPoW` first. Checks go from cheap to expensive, so an invalid block costs as little as possible.
+
+## Ports and adapters
+
+| Port | Direction | Adapters |
+| --- | --- | --- |
+| `Signer` (`PublicKey`, `Sign`) | Outbound | `*identity.PrivateKey`, or a client for an external signing service |
+
+| Module | Relation |
+| --- | --- |
+| `galben-transaction` | Encodes the body and provides the leaf data |
+| `galben-poas-pow`, `galben-poas-asr`, `galben-poas-pos` | Work, activity proof and default stake rules |
+| `galben-mining` | Builds templates and signs mined blocks |
+| `galben-validation` | Decodes and verifies received blocks |
+| `galben-p2p`, `galben-p2p-compact`, `galben-p2p-sync` | Header and block sizes, compact blocks and header chains |
+| `galben-storage-disk`, `galben-ledger` | Store and reload complete frames |
+
+## Example
+
+This function authenticates a complete frame without the chain state. It uses the rules of the network configuration:
+
+```go
+package block_test
+
+import (
+	"galben.org/node/internal/block"
+	"galben.org/node/internal/protocol"
+)
+
+func authenticate(raw []byte, cfg protocol.NetworkConfig) (*block.Block, error) {
+	rules := block.RulesFor(cfg)
+	b := new(block.Block)
+	if err := b.UnmarshalWithRules(raw, rules); err != nil {
+		return nil, err
+	}
+	if err := b.CheckPreliminaryPoW(cfg.Consensus); err != nil {
+		return nil, err
+	}
+	if err := b.VerifyWithRules(cfg.ChainID, rules); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+```
+
+It does not apply to genesis, which has no proof of work.
+
 ## Requirements
 
 - Go 1.27.4 or later, as specified in `go.mod`.
@@ -66,6 +120,15 @@ cd galben-block
 ```
 
 Keep `go.work` and `go.work.sum` local. These checkouts supply the internal packages. External dependencies must be cached or available through the configured proxy. Without the local checkouts, Go also needs access to the pinned Galben modules.
+
+## Build
+
+This is a library, so `go build` only checks that it compiles. Build it once for each profile:
+
+```sh
+go build ./...
+go build -tags=testnet ./...
+```
 
 ## Testing
 

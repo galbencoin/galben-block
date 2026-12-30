@@ -1,3 +1,6 @@
+// Block encoding: commitments, structural limits and rejection of malformed
+// frames.
+
 package block
 
 import (

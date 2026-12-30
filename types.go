@@ -25,6 +25,8 @@ type Header struct {
 // Body preserves inclusion order, including the mandatory payments.
 type Body []transaction.Transaction
 
+// Block is a complete block. Hash is part of the encoding and must match the
+// header, which CheckHash verifies.
 type Block struct {
 	Hash      [HashSize]byte
 	Header    Header

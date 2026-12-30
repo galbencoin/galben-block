@@ -1,3 +1,5 @@
+// Size and field order of the header.
+
 package block
 
 import (

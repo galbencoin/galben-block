@@ -1,3 +1,6 @@
+// Consensus rules of the block body: constants, reward positions, Merkle
+// inputs and signing.
+
 package block
 
 import (

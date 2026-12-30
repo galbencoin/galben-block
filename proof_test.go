@@ -1,3 +1,5 @@
+// Preliminary and final checks of the proof of work and the activity proof.
+
 package block
 
 import (
