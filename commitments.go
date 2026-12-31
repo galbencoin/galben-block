@@ -89,9 +89,16 @@ func (b *Block) SignWithRules(id ChainID, key Signer, r Rules) error {
 
 // checkRoot validates the body and compares its Merkle root with the header.
 func (b *Block) checkRoot(id ChainID, r Rules) error {
-	if err := b.CheckBodyWithRules(r); err != nil {
+	c, err := b.Check(r)
+	if err != nil {
 		return err
 	}
+	return c.checkRoot(id)
+}
+
+// checkRoot compares the Merkle root of the body with the header.
+func (c Checked) checkRoot(id ChainID) error {
+	b := c.block
 	ctx := b.Header.Context(id)
 	root, err := b.Body.MerkleRoot(&ctx)
 	if err != nil {
@@ -111,11 +118,55 @@ func (b *Block) Verify(id ChainID) error {
 // VerifyWithRules checks the hash, the signature and the body commitment,
 // from the cheapest check to the most expensive one.
 func (b *Block) VerifyWithRules(id ChainID, r Rules) error {
-	if err := b.CheckHash(); err != nil {
-		return err
-	}
-	if err := identity.Verify(b.Header.PublicKey, append(id[:], b.Hash[:]...), identity.BlockContext, b.Signature); err != nil {
+	if err := b.checkProducer(id); err != nil {
 		return err
 	}
 	return b.checkRoot(id, r)
+}
+
+// checkProducer checks the hash and the signature of the header.
+func (b *Block) checkProducer(id ChainID) error {
+	if err := b.CheckHash(); err != nil {
+		return err
+	}
+	return identity.Verify(b.Header.PublicKey, append(id[:], b.Hash[:]...), identity.BlockContext, b.Signature)
+}
+
+// Checked is a block whose body has passed CheckBodyWithRules. The steps of a
+// validation share it so that only the first one checks the body. Neither the
+// block nor its transactions can change while it is in use.
+type Checked struct {
+	block *Block
+	rules Rules
+}
+
+// Check checks the body and returns the evidence.
+func (b *Block) Check(r Rules) (Checked, error) {
+	if err := b.CheckBodyWithRules(r); err != nil {
+		return Checked{}, err
+	}
+	return Checked{b, r}, nil
+}
+
+// Decode reads a complete frame like UnmarshalWithRules, which already checks
+// the body.
+func Decode(data []byte, r Rules) (Checked, error) {
+	b := new(Block)
+	if err := b.UnmarshalWithRules(data, r); err != nil {
+		return Checked{}, err
+	}
+	return Checked{b, r}, nil
+}
+
+// Block returns the block, or nil for the zero value. Rules returns the rules
+// that its body follows.
+func (c Checked) Block() *Block { return c.block }
+func (c Checked) Rules() Rules  { return c.rules }
+
+// Verify is VerifyWithRules without checking the body again.
+func (c Checked) Verify(id ChainID) error {
+	if err := c.block.checkProducer(id); err != nil {
+		return err
+	}
+	return c.checkRoot(id)
 }

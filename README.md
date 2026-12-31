@@ -37,9 +37,13 @@ A serialized block contains the hash, header, transactions and signature in that
 | `Body.MerkleRoot` | Calculates the Merkle root for a transaction context |
 | `Block.Sign` | Signs a mined block without changing its header |
 | `Block.Verify` | Checks the hash, producer signature, body and Merkle root |
+| `Block.Check`, `Decode` | Check the body of a block, or of a complete frame while decoding it, and return a `Checked` |
+| `Checked.Verify` | Like `Block.Verify`, without checking the body again |
 | `Block.CheckPreliminaryPoW` | Checks the declared target against the bounds for the height, before the body is available |
 
 Prepare the transaction count and Merkle root before mining. `Sign` fails if they do not match the body. Decoding does not verify the hash, signature or Merkle root. Call `Verify` for that.
+
+A `Checked` proves that a body follows some rules, so the later steps of a validation do not repeat that check. Do not modify the block or its transactions while it is in use.
 
 Balances, stake amounts, rewards and other state-dependent checks belong to `galben-state` and `galben-validation`. The second one also checks the final proof of work and the activity proof.
 
@@ -53,7 +57,7 @@ A failed block decode leaves the receiver unchanged. The decoder checks that the
 
 ```text
 producer:  body -> MerkleRoot -> header -> mining sets Nonce -> Sign -> MarshalBinary
-receiver:  UnmarshalBinary -> CheckPreliminaryPoW -> Verify
+receiver:  Decode -> CheckPreliminaryPoW -> Checked.Verify
 ```
 
 With compact blocks, the receiver has the header before the body and runs `CheckPreliminaryPoW` first. Checks go from cheap to expensive, so an invalid block costs as little as possible.
