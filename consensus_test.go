@@ -10,7 +10,6 @@ import (
 
 	"galben.org/node/internal/identity"
 	"galben.org/node/internal/monetary"
-	"galben.org/node/internal/poas/asr"
 	"galben.org/node/internal/poas/pow"
 	"galben.org/node/internal/protocol"
 	"galben.org/node/internal/transaction"
@@ -58,7 +57,7 @@ func TestRewardPositions(t *testing.T) {
 	subsidy, fee := b.Body[0], b.Body[1]
 	for i, body := range []Body{{fee, fee}, {subsidy, subsidy}, {fee, subsidy}, {withdrawal, fee}, {subsidy, withdrawal}} {
 		b.Body = body
-		if err := b.CheckBody(); !errors.Is(err, ErrFormat) {
+		if err := b.CheckBodyWithRules(DefaultRules()); !errors.Is(err, ErrFormat) {
 			t.Fatal(i, err)
 		}
 		if raw, err := b.MarshalBinary(); raw != nil || !errors.Is(err, ErrFormat) {
@@ -99,19 +98,19 @@ func TestGenesisBody(t *testing.T) {
 	for range monetary.GenesisTransactionCount {
 		b.Body = append(b.Body, require(transaction.NewGenesisIssuance()))
 	}
-	if err := b.CheckBody(); err != nil {
+	if err := b.CheckBodyWithRules(DefaultRules()); err != nil {
 		t.Fatal(err)
 	}
 	last := len(b.Body) - 1
 	issuance := b.Body[last]
 	b.Body[last] = ordinaryBlock(1).Body[0]
-	if err := b.CheckBody(); !errors.Is(err, ErrFormat) {
+	if err := b.CheckBodyWithRules(DefaultRules()); !errors.Is(err, ErrFormat) {
 		t.Fatal("ordinary payment", err)
 	}
 	b.Body[last] = issuance
 	for _, body := range []Body{b.Body[:last], append(b.Body[:last:last], issuance, require(transaction.NewGenesisIssuance()))} {
 		b.Body, b.Header.TransactionCount = body, uint32(len(body))
-		if err := b.CheckBody(); !errors.Is(err, ErrFormat) {
+		if err := b.CheckBodyWithRules(DefaultRules()); !errors.Is(err, ErrFormat) {
 			t.Fatal("issuance count", len(body), err)
 		}
 	}
@@ -196,26 +195,12 @@ func TestSignRejections(t *testing.T) {
 
 // A declared hash that satisfies the target must still match the header.
 func TestForgedProofHash(t *testing.T) {
-	id := ChainID{1}
 	params := pow.Parameters{BaseDifficulty: 2, DifficultyGrowthInterval: pow.DifficultyGrowthInterval}
 	b := ordinaryBlock(1)
-	h := &b.Header
-	h.PreviousBlockHash = [HashSize]byte{1}
-	branch := []asr.Ancestor{{Hash: h.PreviousBlockHash}}
-	proof := require(asr.Generate(id, h.PublicKey, 1, h.PreviousBlockHash, branch))
-	h.FirstBlockHash, h.ActivityProof = proof.FirstBlockHash, proof.ActivityProof
-	h.PowTarget = require(params.Target(1, monetary.Amount{}))
+	b.Header.PowTarget = require(params.Target(1, monetary.Amount{}))
 	setProofHash(t, &b, false)
 	b.Hash = [HashSize]byte{}
 	if err := b.CheckPreliminaryPoW(params); !errors.Is(err, ErrHash) {
 		t.Fatal(err)
-	}
-	if err := b.VerifyProofs(id, params, branch); !errors.Is(err, ErrHash) {
-		t.Fatal(err)
-	}
-	h.FirstBlockHash[0] ^= 1
-	setProofHash(t, &b, true)
-	if err := b.VerifyProofs(id, params, branch); !errors.Is(err, asr.ErrWindow) {
-		t.Fatal("first challenge", err)
 	}
 }

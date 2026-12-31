@@ -31,7 +31,7 @@ func TestBlockCommitments(t *testing.T) {
 	pk := key.PublicKey()
 	first := [64]byte{2}
 	branch := []asr.Ancestor{{Hash: first}}
-	proof := require(asr.Generate(id, pk, 1, first, branch))
+	proof := require(asr.WindowSize(asr.N).Generate(id, pk, 1, first, branch))
 	params := pow.Parameters{BaseDifficulty: 2, DifficultyGrowthInterval: 105120}
 	r := transaction.Recipient{RecipientAddress: identity.Address{3}, Amount: require(monetary.ParseGLB("10"))}
 	one := monetary.Amount{15: 1}
@@ -59,7 +59,7 @@ func TestBlockCommitments(t *testing.T) {
 	if err := b.Sign(id, key); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.VerifyProofs(id, params, branch); err != nil {
+	if err := b.CheckPreliminaryPoW(params); err != nil {
 		t.Fatal(err)
 	}
 	raw := require(b.MarshalBinary())
@@ -110,7 +110,7 @@ func TestBlockCommitments(t *testing.T) {
 		t.Fatal("excessive transaction count")
 	}
 	b.Body[0], b.Body[1] = b.Body[1], b.Body[0]
-	if b.CheckBody() == nil {
+	if b.CheckBodyWithRules(DefaultRules()) == nil {
 		t.Fatal("reward order")
 	}
 }
@@ -142,7 +142,7 @@ func TestGenesisFormat(t *testing.T) {
 		t.Fatal("truncated genesis", err)
 	}
 	b.Body[1] = b.Body[0]
-	if !errors.Is(b.CheckBody(), ErrFormat) {
+	if !errors.Is(b.CheckBodyWithRules(DefaultRules()), ErrFormat) {
 		t.Fatal("duplicate salt")
 	}
 }

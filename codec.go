@@ -72,11 +72,6 @@ func (h *Header) ValidCount(r Rules) bool {
 	return h.TransactionCount >= minimum && h.TransactionCount <= MaxTransactionsPerBlock && int(h.TransactionCount) <= r.MaxTransactionsPerBlock
 }
 
-// CheckBody checks the body with the compiled rules.
-func (b *Block) CheckBody() error {
-	return b.CheckBodyWithRules(DefaultRules())
-}
-
 // CheckBodyWithRules checks the order, types and size of the body.
 func (b *Block) CheckBodyWithRules(r Rules) error {
 	_, err := b.checkedSize(r)

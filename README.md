@@ -9,7 +9,7 @@ This repository is an internal Go module of the Galben node (`galben.org/node/in
 - Block encoding, decoding and hashing
 - Transaction Merkle roots and block signatures
 - Block rules and structural body checks
-- Preliminary proof-of-work checks and consensus proof verification
+- Preliminary proof-of-work checks
 
 ## Layout and limits
 
@@ -32,18 +32,16 @@ A serialized block contains the hash, header, transactions and signature in that
 | Function | Purpose |
 | --- | --- |
 | `Block.MarshalBinary`, `Block.UnmarshalBinary` | Encode or decode a complete block |
-| `Block.CheckBody` | Checks transaction count, order, types and size |
+| `Block.CheckBodyWithRules` | Checks transaction count, order, types and size |
 | `Block.CheckHash` | Compares the declared hash with the header |
 | `Body.MerkleRoot` | Calculates the Merkle root for a transaction context |
 | `Block.Sign` | Signs a mined block without changing its header |
 | `Block.Verify` | Checks the hash, producer signature, body and Merkle root |
 | `Block.CheckPreliminaryPoW` | Checks the declared target against the bounds for the height, before the body is available |
-| `Block.VerifyProofs` | Checks the final proof of work and the activity proof with the compiled rules |
-| `Block.VerifyProofsWithRules` | Checks both proofs using the configured ASR window and body limits |
 
 Prepare the transaction count and Merkle root before mining. `Sign` fails if they do not match the body. Decoding does not verify the hash, signature or Merkle root. Call `Verify` for that.
 
-Balances, stake amounts, rewards and other state-dependent checks belong to `galben-state` and `galben-validation`.
+Balances, stake amounts, rewards and other state-dependent checks belong to `galben-state` and `galben-validation`. The second one also checks the final proof of work and the activity proof.
 
 A failed block decode leaves the receiver unchanged. The decoder checks that the frame can hold the declared transaction count before allocating the body. Use `errors.Is(err, block.ErrFormat)` to match structural errors with additional context. A Merkle root mismatch returns `block.ErrMerkleRoot`.
 
@@ -55,7 +53,7 @@ A failed block decode leaves the receiver unchanged. The decoder checks that the
 
 ```text
 producer:  body -> MerkleRoot -> header -> mining sets Nonce -> Sign -> MarshalBinary
-receiver:  UnmarshalBinary -> CheckPreliminaryPoW -> Verify -> VerifyProofs
+receiver:  UnmarshalBinary -> CheckPreliminaryPoW -> Verify
 ```
 
 With compact blocks, the receiver has the header before the body and runs `CheckPreliminaryPoW` first. Checks go from cheap to expensive, so an invalid block costs as little as possible.
